@@ -1,0 +1,169 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux (${{ matrix.compiler }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: gcc
+            cc: gcc
+            cxx: g++
+            static_check: true
+          - compiler: clang
+            cc: clang
+            cxx: clang++
+            static_check: false
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check Visual Studio project files
+        if: matrix.static_check
+        run: make check-project-files
+
+      - name: Configure and build (CMake)
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: |
+          cmake -S . -B build/ci -DCMAKE_BUILD_TYPE=Release -DTPMX_WERROR=ON
+          cmake --build build/ci --parallel
+
+      - name: Test (CMake)
+        run: ctest --test-dir build/ci --output-on-failure
+
+      - name: Static build check (GCC)
+        if: matrix.static_check
+        run: |
+          cmake -S . -B build/static -DCMAKE_BUILD_TYPE=Release -DTPMX_WERROR=ON \
+            -DCMAKE_EXE_LINKER_FLAGS="-static -s"
+          cmake --build build/static --parallel
+          ctest --test-dir build/static --output-on-failure
+
+      - name: Makefile build check
+        if: matrix.static_check
+        run: make WERROR=1 tests
+
+  windows:
+    name: Windows (MSVC CMake + Visual Studio SLN)
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Disable Git autocrlf
+        shell: bash
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v7
+
+      - name: Configure and build (CMake MSVC x64)
+        shell: pwsh
+        run: |
+          cmake -S . -B build/msvc -A x64 `
+            -DTPMX_WERROR=ON `
+            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+          cmake --build build/msvc --config Release --parallel
+
+      - name: Test (CMake MSVC x64)
+        shell: pwsh
+        run: ctest --test-dir build/msvc -C Release --output-on-failure
+
+      - name: Build Visual Studio solution (Release|x86 and Release|x64)
+        shell: pwsh
+        run: |
+          $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
+            -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe |
+            Select-Object -First 1
+          if (-not $msbuild) { throw "MSBuild not found" }
+          & $msbuild TPMExtractor.sln /m /p:Configuration=Release /p:Platform=x86 /p:TreatWarningsAsErrors=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $msbuild TPMExtractor.sln /m /p:Configuration=Release /p:Platform=x64 /p:TreatWarningsAsErrors=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Test Visual Studio builds (Release|x86 and Release|x64)
+        shell: pwsh
+        run: |
+          $helper = "build\msvc\tests\Release\unit_b3d_decompress.exe"
+          $env:PYTHONDONTWRITEBYTECODE = "1"
+          $env:TPMX_TEST_TMP = Join-Path $env:RUNNER_TEMP "sln_x86"
+          python -I tests/run_tests.py --suite synthetic --exe Release\TPMExtractor.exe --helper $helper
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:TPMX_TEST_TMP = Join-Path $env:RUNNER_TEMP "sln_x64"
+          python -I tests/run_tests.py --suite synthetic --exe x64\Release\TPMExtractor.exe --helper $helper
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  macos:
+    name: macOS (universal arm64 + x86_64)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure and build (universal)
+        run: |
+          cmake -S . -B build/macos \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15 \
+            -DTPMX_WERROR=ON
+          cmake --build build/macos --parallel
+
+      - name: Verify universal binary architectures
+        run: |
+          archs=$(lipo -archs build/macos/tpmextractor)
+          echo "Architectures: $archs"
+          echo "$archs" | grep -qw arm64
+          echo "$archs" | grep -qw x86_64
+
+      - name: Test (native arm64)
+        run: ctest --test-dir build/macos --output-on-failure
+
+      - name: Test (x86_64 via Rosetta 2, if available)
+        run: |
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            wrap_dir="$RUNNER_TEMP/rosetta-bin"
+            mkdir -p "$wrap_dir" "$RUNNER_TEMP/macos_x86_64"
+            cat > "$wrap_dir/tpmextractor" <<EOF
+          #!/bin/sh
+          exec arch -x86_64 "$PWD/build/macos/tpmextractor" "\$@"
+          EOF
+            cat > "$wrap_dir/unit_b3d_decompress" <<EOF
+          #!/bin/sh
+          exec arch -x86_64 "$PWD/build/macos/tests/unit_b3d_decompress" "\$@"
+          EOF
+            chmod +x "$wrap_dir/tpmextractor" "$wrap_dir/unit_b3d_decompress"
+            for t in build/macos/tests/unit_*; do
+              [ -f "$t" ] && [ -x "$t" ] || continue
+              name=$(basename "$t")
+              tmp="$RUNNER_TEMP/macos_x86_64/$name"
+              mkdir -p "$tmp"
+              echo "== x86_64 $name"
+              rc=0
+              TPMX_EXE="$wrap_dir/tpmextractor" TPMX_SOURCE_DIR="$PWD" TPMX_TEST_TMP="$tmp" \
+                arch -x86_64 "$t" || rc=$?
+              if [ "$rc" -ne 0 ] && [ "$rc" -ne 77 ]; then
+                exit "$rc"
+              fi
+            done
+            PYTHONDONTWRITEBYTECODE=1 \
+              python3 -I tests/run_tests.py --suite synthetic \
+              --exe "$wrap_dir/tpmextractor" \
+              --helper "$wrap_dir/unit_b3d_decompress" \
+              --work "$RUNNER_TEMP/macos_x86_64/work"
+          else
+            echo "Rosetta 2 not available on this runner; skipping x86_64 execution check"
+          fi
