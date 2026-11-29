@@ -91,6 +91,7 @@ add_library(tpmx_core STATIC
   binreader.cpp
   bmp.cpp
   image.cpp
+  jkout.cpp
   lab.cpp
   log.cpp
   options.cpp

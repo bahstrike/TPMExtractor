@@ -72,7 +72,7 @@ ALL_LDFLAGS = $(SANLINK) $(PLATFORM_LDFLAGS) $(LDFLAGS)
 
 BIN := $(BUILD)/tpmextractor$(EXE)
 
-CORE_SRCS := b3d.cpp b3d_decompress.cpp binreader.cpp bmp.cpp image.cpp lab.cpp log.cpp options.cpp platform.cpp textout.cpp zextract.cpp
+CORE_SRCS := b3d.cpp b3d_decompress.cpp binreader.cpp bmp.cpp image.cpp jkout.cpp lab.cpp log.cpp options.cpp platform.cpp textout.cpp zextract.cpp
 UNSHIELD_SRCS := unshieldv3/ISArchiveV3.cpp unshieldv3/unshieldv3.cpp unshieldv3/blast.c
 TEST_SRCS := $(sort $(wildcard tests/unit_*.cpp))
 TEST_SUPPORT_SRCS := $(sort $(wildcard tests/support/*.cpp))
