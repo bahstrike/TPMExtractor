@@ -1,6 +1,10 @@
+// Modified 2026 for TPMExtractor: include <iomanip> for std::setw
+// (MSVC and libstdc++ provide it transitively, libc++ does not). TPMExtractor itself extracts
+// through zextract.cpp; extract() below is kept as Strike left it.
 #include "unshieldv3.h"
 #include "ISArchiveV3.h"
 #include <iostream>
+#include <iomanip>
 
 namespace fs = std::filesystem;
 using namespace std;

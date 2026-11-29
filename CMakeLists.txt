@@ -67,13 +67,33 @@ else()
 endif()
 
 # ---------------------------------------------------------------------------------------------
+# unshieldv3 (vendored, Apache-2.0, see unshieldv3/LICENSE): InstallShield v3 (.Z) archives.
+add_library(unshieldv3 STATIC
+  unshieldv3/blast.c
+  unshieldv3/blast.h
+  unshieldv3/ISArchiveV3.cpp
+  unshieldv3/ISArchiveV3.h
+  unshieldv3/unshieldv3.cpp
+  unshieldv3/unshieldv3.h)
+target_include_directories(unshieldv3 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+# The vendored code is kept as upstream wrote it (std::tm aggregate initialisation). Its header
+# checks report errors instead of calling assert(), so NDEBUG builds are fine.
+if(NOT MSVC)
+  target_compile_options(unshieldv3 PRIVATE -Wno-missing-field-initializers)
+endif()
+
+# ---------------------------------------------------------------------------------------------
 # tpmx_core: portable library modules built so far (switched to GLOB + tpmextractor once
 # main.cpp is ported).
 add_library(tpmx_core STATIC
+  binreader.cpp
   bmp.cpp
   image.cpp
+  lab.cpp
   log.cpp
   options.cpp
   platform.cpp
-  textout.cpp)
+  textout.cpp
+  zextract.cpp)
 target_include_directories(tpmx_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tpmx_core PUBLIC unshieldv3)

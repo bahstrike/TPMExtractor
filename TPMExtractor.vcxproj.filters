@@ -36,6 +36,9 @@
     <ClCompile Include="baf.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="binreader.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="bmp.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -58,6 +61,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="textout.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="zextract.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="unshieldv3\blast.c">
@@ -83,6 +89,9 @@
     <ClInclude Include="baf.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="binreader.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="bmp.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -102,6 +111,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="textout.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="zextract.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="unshieldv3\blast.h">
