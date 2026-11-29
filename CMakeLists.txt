@@ -83,21 +83,27 @@ if(NOT MSVC)
 endif()
 
 # ---------------------------------------------------------------------------------------------
-# tpmx_core: portable library modules built so far (switched to GLOB + tpmextractor once
-# main.cpp is ported).
-add_library(tpmx_core STATIC
-  b3d.cpp
-  b3d_decompress.cpp
-  baf.cpp
-  binreader.cpp
-  bmp.cpp
-  image.cpp
-  jkout.cpp
-  lab.cpp
-  log.cpp
-  options.cpp
-  platform.cpp
-  textout.cpp
-  zextract.cpp)
+# tpmx_core: every top-level .cpp except main.cpp. Globbed so that new files build without
+# editing this file; TPMExtractor.vcxproj lists files explicitly and must be updated by hand
+# (`make check-project-files` checks it).
+file(GLOB TPMX_CORE_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
+list(REMOVE_ITEM TPMX_CORE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp)
+file(GLOB TPMX_CORE_HEADERS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.h)
+add_library(tpmx_core STATIC ${TPMX_CORE_SOURCES} ${TPMX_CORE_HEADERS})
 target_include_directories(tpmx_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tpmx_core PUBLIC unshieldv3)
+
+# ---------------------------------------------------------------------------------------------
+add_executable(tpmextractor main.cpp)
+target_link_libraries(tpmextractor PRIVATE tpmx_core)
+install(TARGETS tpmextractor RUNTIME DESTINATION bin)
+
+# ---------------------------------------------------------------------------------------------
+# Tests (tests/CMakeLists.txt). Each tests/unit_*.cpp is one program (own main) linked with
+# tpmx_core; it gets TPMX_EXE, TPMX_SOURCE_DIR and TPMX_TEST_TMP in the environment and exits 0
+# (pass) or 77 (skipped); anything else fails. tests/run_tests.py runs the tool end to end
+# (e2e_synthetic always, e2e_real with TPM_DISC set). The Makefile's `make check` does the same.
+enable_testing()
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt)
+  add_subdirectory(tests)
+endif()

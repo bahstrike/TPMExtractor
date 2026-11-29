@@ -72,7 +72,7 @@ ALL_LDFLAGS = $(SANLINK) $(PLATFORM_LDFLAGS) $(LDFLAGS)
 
 BIN := $(BUILD)/tpmextractor$(EXE)
 
-CORE_SRCS := b3d.cpp b3d_decompress.cpp baf.cpp binreader.cpp bmp.cpp image.cpp jkout.cpp lab.cpp log.cpp options.cpp platform.cpp textout.cpp zextract.cpp
+CORE_SRCS := $(filter-out main.cpp,$(sort $(wildcard *.cpp)))
 UNSHIELD_SRCS := unshieldv3/ISArchiveV3.cpp unshieldv3/unshieldv3.cpp unshieldv3/blast.c
 TEST_SRCS := $(sort $(wildcard tests/unit_*.cpp))
 TEST_SUPPORT_SRCS := $(sort $(wildcard tests/support/*.cpp))
@@ -93,7 +93,7 @@ UNSHIELD_LIB := $(BUILD)/libunshieldv3.a
 # The test objects are only reached through a pattern rule; keep them between runs.
 .SECONDARY: $(TEST_OBJS)
 
-all: $(CORE_LIB) $(UNSHIELD_LIB)
+all: $(BIN)
 
 # Builds the test programs without running them (for example in a cross build).
 tests: $(BIN) $(TEST_BINS)
