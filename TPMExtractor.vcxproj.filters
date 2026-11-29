@@ -45,6 +45,9 @@
     <ClCompile Include="image.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="imuse.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="jkout.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -63,7 +66,13 @@
     <ClCompile Include="platform.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="sound.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="textout.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="vima.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="zextract.cpp">
@@ -101,6 +110,9 @@
     <ClInclude Include="image.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="imuse.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="jkout.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -116,7 +128,13 @@
     <ClInclude Include="platform.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="sound.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="textout.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="vima.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="zextract.h">
