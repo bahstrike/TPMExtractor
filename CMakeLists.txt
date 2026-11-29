@@ -88,6 +88,7 @@ endif()
 add_library(tpmx_core STATIC
   b3d.cpp
   b3d_decompress.cpp
+  baf.cpp
   binreader.cpp
   bmp.cpp
   image.cpp
