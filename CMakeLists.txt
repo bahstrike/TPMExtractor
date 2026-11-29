@@ -86,6 +86,8 @@ endif()
 # tpmx_core: portable library modules built so far (switched to GLOB + tpmextractor once
 # main.cpp is ported).
 add_library(tpmx_core STATIC
+  b3d.cpp
+  b3d_decompress.cpp
   binreader.cpp
   bmp.cpp
   image.cpp
