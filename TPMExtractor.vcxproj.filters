@@ -24,9 +24,6 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="main.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="CMP.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -39,6 +36,30 @@
     <ClCompile Include="baf.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="bmp.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="image.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="lab.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="log.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="main.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="options.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="platform.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="textout.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="unshieldv3\blast.c">
       <Filter>unshieldv3\Source Files</Filter>
     </ClCompile>
@@ -47,9 +68,6 @@
     </ClCompile>
     <ClCompile Include="unshieldv3\unshieldv3.cpp">
       <Filter>unshieldv3\Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="lab.cpp">
-      <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -65,6 +83,27 @@
     <ClInclude Include="baf.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="bmp.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="image.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="lab.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="log.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="options.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="platform.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="textout.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="unshieldv3\blast.h">
       <Filter>unshieldv3\Header Files</Filter>
     </ClInclude>
@@ -73,9 +112,6 @@
     </ClInclude>
     <ClInclude Include="unshieldv3\unshieldv3.h">
       <Filter>unshieldv3\Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="lab.h">
-      <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

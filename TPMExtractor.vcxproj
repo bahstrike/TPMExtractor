@@ -123,22 +123,34 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="CMP.cpp" />
     <ClCompile Include="b3d.cpp" />
     <ClCompile Include="b3d_decompress.cpp" />
     <ClCompile Include="baf.cpp" />
-    <ClCompile Include="CMP.cpp" />
+    <ClCompile Include="bmp.cpp" />
+    <ClCompile Include="image.cpp" />
     <ClCompile Include="lab.cpp" />
+    <ClCompile Include="log.cpp" />
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="options.cpp" />
+    <ClCompile Include="platform.cpp" />
+    <ClCompile Include="textout.cpp" />
     <ClCompile Include="unshieldv3\blast.c" />
     <ClCompile Include="unshieldv3\ISArchiveV3.cpp" />
     <ClCompile Include="unshieldv3\unshieldv3.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="CMP.h" />
     <ClInclude Include="b3d.h" />
     <ClInclude Include="b3d_decompress.h" />
     <ClInclude Include="baf.h" />
-    <ClInclude Include="CMP.h" />
+    <ClInclude Include="bmp.h" />
+    <ClInclude Include="image.h" />
     <ClInclude Include="lab.h" />
+    <ClInclude Include="log.h" />
+    <ClInclude Include="options.h" />
+    <ClInclude Include="platform.h" />
+    <ClInclude Include="textout.h" />
     <ClInclude Include="unshieldv3\blast.h" />
     <ClInclude Include="unshieldv3\ISArchiveV3.h" />
     <ClInclude Include="unshieldv3\unshieldv3.h" />
