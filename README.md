@@ -378,7 +378,7 @@ Apache License 2.0 (see `LICENSE` and `NOTICE`). `unshieldv3/` is Wolfgang Frisc
 - Strike [@bahstrike](https://github.com/bahstrike) - Code, File analysis
 - shiny [@shinyquagsire23](https://github.com/shinyquagsire23) - .B3D decompression
 - Wolfgang Frisch [@wfr](https://github.com/wfr) - .Z decompression
-- Andrei Kiralv/Darkahn and contributors - Cross-platform port, JK-ready BAF/MAT/CMP output, level geometry export, sound/iMUSE decoding, and test suite (2026)
+- Andrei Kiralv/Darkahn, with Claude (Anthropic), Red in Andrei's projects, and Gemini (Google) - Cross-platform port, JK-ready BAF/MAT/CMP output, level geometry export, sound/iMUSE decoding, and test suite (2026)
 
 ### Disclaimer
 This project is in no way affiliated with LEC or Disney. Use at your own peril.
