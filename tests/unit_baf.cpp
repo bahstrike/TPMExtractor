@@ -246,8 +246,7 @@ void test_animated_extent_max_frames(const std::string& dir)
     CHECK(platform::is_file(platform::path_join(out_dir, "tiny.3do")));
     CHECK(platform::is_file(platform::path_join(out_dir, "anim.key")));
 
-    // Meshless budget-cap check: work += nodes.size() + 1 per sampled frame triggers the
-    // animated-radius budget cap and warning without hanging (4096 nodes * 25 keys * 4096 frames).
+    // Meshless models have no animated extent, even with many nodes and very long keys.
     std::vector<std::string> many_keys;
     for (int i = 0; i < 25; i++)
         many_keys.push_back("k" + std::to_string(i) + ".key");
@@ -261,7 +260,7 @@ void test_animated_extent_max_frames(const std::string& dir)
     const auto cap_ms =
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t1).count();
     CHECK(cap_ok);
-    CHECK(log::warning_count() >= 1);
+    CHECK(log::warning_count() == 1);  // the deliberately unreachable meshless nodes
     CHECK(cap_ms < 10000);
     CHECK(platform::is_file(platform::path_join(cap_out, "cap.3do")));
 }

@@ -4,6 +4,8 @@
 
 #include "platform.h"
 
+#include "log.h"
+
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
@@ -383,7 +385,7 @@ bool file_size(const std::string& path, uint64_t& out)
 
 // ------------------------------------------------------------ directories
 
-MkdirResult make_dir(const std::string& path0, std::string* err)
+static MkdirResult create_dir(const std::string& path0, bool private_dir, std::string* err)
 {
     const std::string path = strip_trailing_separators(path0);
     if (path.empty()) {
@@ -392,6 +394,7 @@ MkdirResult make_dir(const std::string& path0, std::string* err)
         return MkdirResult::ParentMissing;
     }
 #ifdef _WIN32
+    (void)private_dir;
     if (CreateDirectoryA(path.c_str(), nullptr))
         return MkdirResult::Created;
     DWORD e = GetLastError();
@@ -401,7 +404,7 @@ MkdirResult make_dir(const std::string& path0, std::string* err)
         *err = path + ": cannot create directory (Win32 error " + std::to_string((unsigned long)e) + ")";
     return e == ERROR_PATH_NOT_FOUND ? MkdirResult::ParentMissing : MkdirResult::Failed;
 #else
-    if (mkdir(path.c_str(), 0777) == 0)
+    if (mkdir(path.c_str(), private_dir ? 0700 : 0777) == 0)
         return MkdirResult::Created;
     int e = errno;
     if (e == EEXIST)
@@ -411,6 +414,8 @@ MkdirResult make_dir(const std::string& path0, std::string* err)
     return (e == ENOENT || e == ENOTDIR) ? MkdirResult::ParentMissing : MkdirResult::Failed;
 #endif
 }
+
+MkdirResult make_dir(const std::string& path, std::string* err) { return create_dir(path, false, err); }
 
 bool make_dirs(const std::string& path0, std::string* err)
 {
@@ -552,6 +557,125 @@ std::vector<DirEntry> list_dir(const std::string& dir, const std::string& patter
 FILE* open_read(const std::string& path) { return std::fopen(path.c_str(), "rb"); }
 
 FILE* open_write(const std::string& path) { return std::fopen(path.c_str(), "wb"); }
+
+namespace {
+
+// Use a short directory name even for an output at the component-length limit. Its exclusive
+// creation claims this pair for one writer, including equivalent ASCII case spellings.
+std::string pair_directory(const std::string& first, const std::string& second)
+{
+    std::string a = base_name(first), b = base_name(second);
+    if (ntfs_less(b, a))
+        a.swap(b);
+    uint64_t hash = 14695981039346656037ull;
+    for (unsigned char ch : a + '/' + b)
+        hash = (hash ^ upper_ascii(ch)) * 1099511628211ull;
+    return path_join(dir_name(first), ".tpmx-pair-" + std::to_string(hash));
+}
+
+// A missing file is fine. Never move a directory, link, or device out of the caller's way.
+bool prepare_destination(const std::string& path, const std::string& staged, bool& present, std::string& err)
+{
+#ifdef _WIN32
+    (void)staged;
+    const DWORD attr = GetFileAttributesA(path.c_str());
+    present = attr != INVALID_FILE_ATTRIBUTES;
+    if (present && !(attr & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT |
+                             FILE_ATTRIBUTE_DEVICE | FILE_ATTRIBUTE_READONLY)))
+        return true;
+    if (!present && GetLastError() == ERROR_FILE_NOT_FOUND)
+        return true;
+#else
+    struct stat st;
+    present = lstat(path.c_str(), &st) == 0;
+    if (present && S_ISREG(st.st_mode) && access(path.c_str(), W_OK) == 0) {
+        // Replacing an existing output must not grant broader file permissions.
+        if (chmod(staged.c_str(), st.st_mode & 0777) == 0)
+            return true;
+        err = staged + ": cannot set output permissions: " + errno_text();
+        return false;
+    }
+    if (!present && errno == ENOENT)
+        return true;
+#endif
+    err = path + ": cannot replace this destination (a writable regular file is required)";
+    return false;
+}
+
+bool rename_output(const std::string& from, const std::string& to, std::string& err)
+{
+#ifdef _WIN32
+    if (MoveFileExA(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING))
+        return true;
+    const std::string reason = "Win32 error " + std::to_string((unsigned long)GetLastError());
+#else
+    if (std::rename(from.c_str(), to.c_str()) == 0)
+        return true;
+    const std::string reason = errno_text();
+#endif
+    err = "cannot rename " + from + " to " + to + ": " + reason;
+    return false;
+}
+
+struct PairStage
+{
+    std::string dir, first, second;
+
+    ~PairStage()
+    {
+        remove_file(first);
+        remove_file(second);
+        // Only remove an empty directory. A backup left by an unsuccessful rollback survives.
+#ifdef _WIN32
+        RemoveDirectoryA(dir.c_str());
+#else
+        rmdir(dir.c_str());
+#endif
+    }
+};
+
+} // namespace
+
+bool write_file_pair(const std::string& first, const std::string& second,
+                     const std::function<bool(const std::string&, const std::string&, std::string&)>& write_staged,
+                     std::string& err)
+{
+    if (dir_name(first) != dir_name(second) || iequals_ascii(base_name(first), base_name(second))) {
+        err = "paired output files must have distinct names in the same directory";
+        return false;
+    }
+    const std::string dir = pair_directory(first, second);
+    const MkdirResult created = create_dir(dir, true, &err);
+    if (created != MkdirResult::Created) {
+        if (created == MkdirResult::AlreadyExists)
+            err = dir + ": staging directory is already in use or was left by an interrupted export";
+        return false;
+    }
+    const PairStage staged{dir, path_join(dir, "first"), path_join(dir, "second")};
+    bool had_first, had_second;
+    if (!write_staged(staged.first, staged.second, err) ||
+        !prepare_destination(first, staged.first, had_first, err) ||
+        !prepare_destination(second, staged.second, had_second, err))
+        return false;
+
+    // Only the first installation needs a backup. The final rename replaces the second file
+    // in one operation and leaves its previous version intact on failure.
+    const std::string backup = path_join(dir, "previous");
+    if (had_first && !rename_output(first, backup, err))
+        return false;
+    const bool installed_first = rename_output(staged.first, first, err);
+    if (!installed_first || !rename_output(staged.second, second, err)) {
+        std::string rollback_error;
+        if (had_first && !rename_output(backup, first, rollback_error))
+            err += "; previous output kept at " + backup + ": " + rollback_error;
+        else if (!had_first && installed_first && !remove_file(first, &rollback_error))
+            err += "; could not undo the first installation: " + rollback_error;
+        return false;
+    }
+    if (had_first && !remove_file(backup, &err))
+        log::warn("export completed; could not remove previous file: %s\n", err.c_str());
+    return true;
+}
 
 bool read_file(const std::string& path, std::vector<uint8_t>& out, std::string* err)
 {

@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -127,6 +128,14 @@ bool ntfs_less(const std::string& a, const std::string& b);
 // fopen in binary mode ("rb" / "wb"). nullptr on failure.
 FILE* open_read(const std::string& path);
 FILE* open_write(const std::string& path);
+
+// Publish two sibling files together. The callback must write and close both staging files
+// before returning true. A failed write or install preserves any previous pair. If the OS
+// also refuses the rollback, err names the surviving backup. Both targets must be absent
+// or regular files. Simultaneous exports of the same pair are refused while it is in use.
+bool write_file_pair(const std::string& first, const std::string& second,
+                     const std::function<bool(const std::string&, const std::string&, std::string&)>& write_staged,
+                     std::string& err);
 
 // Whole-file helpers. On failure they return false and set *err to "<path>: <reason>".
 bool read_file(const std::string& path, std::vector<uint8_t>& out, std::string* err = nullptr);

@@ -613,21 +613,17 @@ bool process_imc(const std::string& imc_path, const std::string& file_name, cons
         log::error("%s\n", e.what());
         return false;
     }
-    if (!write_wav(wav_path, t.rate, t.channels, t.samples, &why)) {
+    auto write_outputs = [&](const std::string& wav, const std::string& map, std::string& err) {
+        if (!write_wav(wav, t.rate, t.channels, t.samples, &err))
+            return false;
+        TextWriter w;
+        if (!w.open(map, &err))
+            return false;
+        w.write(imc_map_text(t, file_name));
+        return w.close(&err);
+    };
+    if (!platform::write_file_pair(wav_path, map_path, write_outputs, why)) {
         log::error("%s\n", why.c_str());
-        return false;
-    }
-    TextWriter w;
-    if (!w.open(map_path, &why)) {
-        log::error("%s\n", why.c_str());
-        platform::remove_file(wav_path);
-        return false;
-    }
-    w.write(imc_map_text(t, file_name));
-    if (!w.close(&why)) {
-        log::error("%s\n", why.c_str());
-        platform::remove_file(map_path);
-        platform::remove_file(wav_path);
         return false;
     }
     log::verbose("%s: %s %u Hz, %llu frames in %u blocks, %zu map events (%u escapes, %u clamps)\n",

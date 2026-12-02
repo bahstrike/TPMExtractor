@@ -505,6 +505,28 @@ static void test_image_jk(const std::string& dir)
           lc.palette.c[9] == g.c[9] && lc.tint[0] == 0.0f);
 }
 
+// Simulate the second staging file disappearing before publication. This exercises rollback
+// after the first rename, both with and without an earlier version of the first output.
+static void test_file_pair_rollback(const std::string& dir)
+{
+    const std::string first = platform::path_join(dir, "paired-a");
+    const std::string second = platform::path_join(dir, "paired-b");
+    std::string err;
+    auto missing_second = [](const std::string& a, const std::string&, std::string& why) {
+        return platform::write_file(a, "new first", 9, &why);
+    };
+    CHECK(!platform::write_file_pair(first, second, missing_second, err) && !err.empty());
+    CHECK(!platform::exists(first) && !platform::exists(second));
+
+    CHECK(platform::write_file(first, "old first", 9));
+    CHECK(!platform::write_file_pair(first, second, missing_second, err));
+    CHECK(slurp(first) == "old first" && !platform::exists(second));
+
+    CHECK(platform::write_file(second, "old second", 10));
+    CHECK(!platform::write_file_pair(first, second, missing_second, err));
+    CHECK(slurp(first) == "old first" && slurp(second) == "old second");
+}
+
 // A new, empty folder under TPMX_TEST_TMP (which ctest may keep between runs): the first
 // "<name>_<n>" that does not exist yet.
 static std::string fresh_folder(const char* name)
@@ -533,6 +555,7 @@ int main()
         const std::string pd = platform::path_join(dir, "plat");
         CHECK(platform::make_dir(pd) == platform::MkdirResult::Created);
         test_platform(pd);
+        test_file_pair_rollback(pd);
         test_bmp(dir);
         test_textwriter(dir);
         test_image_jk(dir);

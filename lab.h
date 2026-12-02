@@ -8,6 +8,8 @@
 
 #include "options.h"
 
+#include <map>
+
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -94,6 +96,9 @@ int find_lab_entry(const LabDirectory& dir, const std::string& name);
 // archive has an entry of that name itself (a warning). A voice file that cannot be decoded is an
 // error with the archive's file offset; its raw copy stays.
 // Returns true only if every entry was written (and every voice file decoded).
-bool extract_lab(const std::string& lab_path, const std::string& out_dir, const Options& opts);
+// When requested, written maps each successfully copied raw member (folded ASCII name)
+// to its output filename. It excludes decoded sidecars and files from prior runs.
+bool extract_lab(const std::string& lab_path, const std::string& out_dir, const Options& opts,
+                 std::map<std::string, std::string>* written = nullptr);
 
 } // namespace tpmx

@@ -25,6 +25,7 @@
 
 #include <cstdio>
 #include <exception>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -330,15 +331,11 @@ bool process_one_baf(const std::string& baf_path, const std::string& file_name, 
     return process_baf(baf_path, dir, opts, fallback, BafExtras::from_options(opts, fallback_glow));
 }
 
-// Every *.baf file (any case; folders skipped, as the original) in `baf_dir`, in NTFS order.
-// Returns the number of BAFs that failed; `found` counts the BAFs attempted.
-unsigned process_baf_dir(const std::string& baf_dir, const std::string& out_root, const Options& opts,
-                         const Palette* fallback, const jk::IndexSet* fallback_glow, unsigned& found)
+// Converts the selected BAF filenames in their supplied NTFS order.
+unsigned process_baf_files(const std::vector<std::string>& names, const std::string& baf_dir,
+                           const std::string& out_root, const Options& opts, const Palette* fallback,
+                           const jk::IndexSet* fallback_glow)
 {
-    found = 0;
-    std::vector<std::string> names;
-    if (!list_files(baf_dir, "*.baf", names))
-        return 1;
     unsigned failed = 0;
     std::set<std::string> used;
     for (const std::string& name : names) {
@@ -347,7 +344,6 @@ unsigned process_baf_dir(const std::string& baf_dir, const std::string& out_root
         if (!used.insert(upper_ascii(stem(name))).second)
             log::warn("%s: shares the output folder %s/ with another BAF; files may be overwritten\n",
                       baffile.c_str(), stem(name).c_str());
-        found++;
         if (!process_one_baf(baffile, name, out_root, opts, fallback, fallback_glow))
             failed++;
     }
@@ -444,6 +440,7 @@ int run_all(const std::string& disc_root, const std::string& dump_root, const Op
     // BIG.Z -> <dump>/big.lab -> <dump>/biglab/. If big.lab cannot be extracted, biglab/ and
     // BAF/ are skipped (the original stopped the run) and the other stages still run.
     const std::string biglab_dir = platform::path_join(dump_root, "biglab");
+    std::map<std::string, std::string> members;
     bool have_biglab = ensure_dir(biglab_dir);
     if (!have_biglab)
         failed++;
@@ -462,7 +459,7 @@ int run_all(const std::string& disc_root, const std::string& dump_root, const Op
     } else {
         if (have_biglab) {
             log::info("Extract big.lab to: %s...\n", biglab_dir.c_str());
-            if (!extract_lab(big_lab, biglab_dir, opts))
+            if (!extract_lab(big_lab, biglab_dir, opts, &members))
                 failed++;
         }
         if (!opts.keep_decompressed) {
@@ -522,8 +519,12 @@ int run_all(const std::string& disc_root, const std::string& dump_root, const Op
         if (!ensure_dir(baf_root)) {
             failed++;
         } else {
-            unsigned found = 0;
-            failed += process_baf_dir(biglab_dir, baf_root, opts, fallback, fallback_glow, found);
+            std::vector<std::string> names;
+            for (const auto& member : members)
+                if (platform::glob_match_ci("*.baf", member.second.c_str()))
+                    names.push_back(member.second);
+            // The map keys already use the folded ASCII order used by directory scans.
+            failed += process_baf_files(names, biglab_dir, baf_root, opts, fallback, fallback_glow);
         }
     }
 
@@ -589,13 +590,14 @@ int run_bafall(const std::string& input, const std::string& out_dir, const Optio
     if (dir.empty() || !prepare_out_dir(out_dir))
         return kExitFatal;
     log::info("Processing .BAF files...\n");
-    unsigned found = 0;
-    const unsigned failed = process_baf_dir(dir, out_dir, opts, fallback, fallback_glow, found);
-    if (found == 0 && failed == 0) {
+    std::vector<std::string> names;
+    if (!list_files(dir, "*.baf", names))
+        return kExitErrors;
+    if (names.empty()) {
         log::error("%s: no *.BAF files found\n", dir.c_str());
         return kExitFatal;
     }
-    return failed ? kExitErrors : kExitOk;
+    return process_baf_files(names, dir, out_dir, opts, fallback, fallback_glow) ? kExitErrors : kExitOk;
 }
 
 int run_wv(const std::string& input, const std::string& out_dir, const Options& opts)

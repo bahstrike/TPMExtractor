@@ -797,11 +797,11 @@ bool b3d_export_geometry(const std::vector<uint8_t>& image, const std::string& n
         return false;
     }
     log::verbose("dumping: %s...\n", obj_path.c_str());
-    if (!write_text_file(obj_path, obj, &why) || !write_text_file(mtl_path, mtl, &why)) {
+    if (!platform::write_file_pair(obj_path, mtl_path,
+            [&](const std::string& staged_obj, const std::string& staged_mtl, std::string& err) {
+                return write_text_file(staged_obj, obj, &err) && write_text_file(staged_mtl, mtl, &err);
+            }, why)) {
         log::error("%s\n", why.c_str());
-        std::string ignored;
-        platform::remove_file(obj_path, &ignored);  // no OBJ without its MTL
-        platform::remove_file(mtl_path, &ignored);
         return false;
     }
     log::info("%s: %llu vertices, %llu faces (%llu triangles, %llu quads); %llu moving in %llu object(s), %llu "

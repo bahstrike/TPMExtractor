@@ -332,8 +332,11 @@ int find_lab_entry(const LabDirectory& dir, const std::string& name)
     return -1;
 }
 
-bool extract_lab(const std::string& lab_path, const std::string& out_dir, const Options& opts)
+bool extract_lab(const std::string& lab_path, const std::string& out_dir, const Options& opts,
+                 std::map<std::string, std::string>* written)
 {
+    if (written)
+        written->clear();
     if (!platform::is_dir(out_dir)) {
         log::error("%s: output directory not found: %s\n", lab_path.c_str(), out_dir.c_str());
         return false;
@@ -396,13 +399,19 @@ bool extract_lab(const std::string& lab_path, const std::string& out_dir, const 
             problem_at = entry_record_offset(i);
         }
         if (problem.empty()) {
-            const auto ins = seen.insert(std::make_pair(upper_ascii(e.name), i));
+            const std::string key = upper_ascii(e.name);
+            const auto ins = seen.insert(std::make_pair(key, i));
             if (!ins.second)
                 log::warn_at(lab_path, entry_record_offset(i), "%s has the same name as entry %zu and overwrites it\n",
                              entry_label(i, e).c_str(), ins.first->second);
             log::verbose("Extracting %s\n", outfile.c_str());
-            if (!copy_range(in, e.read_offset, e.length, outfile, buf, problem))
+            if (!copy_range(in, e.read_offset, e.length, outfile, buf, problem)) {
                 problem_at = e.read_offset;
+                if (written && !platform::is_file(outfile))
+                    written->erase(key);  // a failed overwrite may have removed an earlier copy
+            } else if (written) {
+                written->emplace(key, platform::base_name(outfile));
+            }
             if (problem.empty() && decode && is_voice_name(e.name)) {
                 switch (decode_voice_entry(in, lab_path, i, e, out_dir, entry_names, decoded, voice)) {
                 case VoiceResult::Decoded: decoded_count++; break;

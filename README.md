@@ -64,6 +64,10 @@ tpmextractor [options] COMMAND INPUT OUTDIR
 | `music DIR OUTDIR` | every `*.IMC` in `DIR`, as `imc` does |
 | `imuse IMUSE.DLL OUTDIR` | the music tables of the game's `IMUSE.DLL` (which music id plays which file) -> `OUTDIR/imuse_tables.txt` |
 
+When reusing a dump directory, `all` converts only BAFs extracted from the current disc.
+Use `bafall` to convert every BAF already in a folder. Music WAV/map and level OBJ/MTL exports
+are staged together so that a reported write failure can preserve a previous export.
+
 `<NAME>` and `<name>` are the file name up to its first `.`, in the letter case you typed for `b3d`
 and `baf`. `b3dall` and the disc run name level folders in upper case, as the original level list
 did; `bafall` and the disc run keep each BAF file's case. A level's OBJ and MTL files keep only the
@@ -186,7 +190,9 @@ a model unit, so BAFs that share a key still write identical keys (`node0` re-ro
 height). On a retail disc `auto` re-roots 250 of the 303 models; the others have node 0 at or
 below their origin and get exactly the `floor` output. By default every model's `RADIUS` also
 covers every frame of its keys (`--radius animated`), since JK culls the whole model with that
-sphere around its origin; with `--radius computed` only re-rooted models' do.
+sphere around its origin; with `--radius computed` only re-rooted models' do. Static poses are
+evaluated once per change. If an animation exceeds the pose evaluation budget, the tool reports
+that it used a conservative radius based on joint translations, pivots and mesh extents.
 
 **Several actors in one game.** JK keeps one model, key, MAT and colormap per file name, so two
 different files with the same name cannot be used side by side: the first one loaded wins.

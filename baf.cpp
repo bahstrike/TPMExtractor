@@ -1490,9 +1490,9 @@ const jk::ColorMetric kMat8Metric = jk::ColorMetric::Redmean;  // as build_cmp's
 // with --palette) can only use the colours of the one palette JK draws with.
 const double kMat8RemapWarnError = 48.0;
 
-// Model RADIUS covering the keys (BafExtras::animated_radius): frames sampled per key, and a
+// Model RADIUS covering the keys (BafExtras::animated_radius): exact poses per key, and a
 // budget of vertex transforms per BAF that bounds the work on malformed files.
-const uint32_t kAnimatedRadiusMaxFramesPerKey = 4096;
+const uint32_t kAnimatedRadiusMaxPosesPerKey = 4096;
 const uint64_t kAnimatedRadiusBudget = 400000000ull;
 
 // InsertOffsetMode::Auto re-roots a model by node 0's z rounded to 1/kAutoRerootSteps of a model
@@ -2349,10 +2349,70 @@ void rest_pose(const ModelOut& g, std::vector<Vec3d>& pos, std::vector<Vec3d>& r
 	}
 }
 
+// Conservative bound when evaluating each changing pose would exceed the work limit.
+// Rotations preserve lengths. For each joint, the norm of its linearly translated
+// position is largest at an endpoint of its active interval.
+double bounded_animated_extent(const Baf& b, const ModelOut& g)
+{
+	const auto& nodes = b.model.nodes;
+	std::vector<double> translation(nodes.size());
+	for (size_t j = 0; j < nodes.size(); ++j) {
+		const Vec3f p = g.node_pos[j];
+		translation[j] = length(p.x, p.y, p.z);
+	}
+	for (const BafKey& k : b.keys) {
+		const double last = std::max<uint32_t>(1, k.num_frames) - 1;
+		for (size_t j = 0; j < std::min(nodes.size(), k.joints.size()); ++j) {
+			const auto& entries = k.joints[j].entries;
+			for (size_t i = 0; i < entries.size(); ++i) {
+				const BafEntry& en = entries[i];
+				const Vec3f p = entry_pos_out(en, j == 0, g);
+				const Vec3f d = scaled(en.dpos, g.scale);
+				const double frame = float_to_int(en.frame);
+				const double end = i + 1 == entries.size() ? last :
+					std::clamp<double>(float_to_int(entries[i + 1].frame), 0.0, last);
+				for (double t : {i == 0 ? 0.0 : frame, end}) {
+					const double dt = (en.flags & 1) ? t - frame : 0.0;
+					// KEY positions and deltas are printed to six decimal places.
+					const double allowance = 1e-6 * (1.0 + ((d.x || d.y || d.z) ? std::fabs(dt) : 0.0));
+					const double bound = length(p.x + dt * d.x, p.y + dt * d.y, p.z + dt * d.z) + allowance;
+					translation[j] = std::max(translation[j], bound);
+				}
+			}
+		}
+	}
+
+	// Accumulate the bounds along the same validated hierarchy as world_matrices.
+	struct Item { size_t node; double parent_extent; };
+	std::vector<Item> stack(1, Item{0, 0.0});
+	double best = 0.0;
+	while (!stack.empty()) {
+		const Item item = stack.back();
+		stack.pop_back();
+		const BafNode& node = nodes[item.node];
+		const Vec3f pivot = g.node_pivot[item.node];
+		double origin = item.parent_extent + translation[item.node] + length(pivot.x, pivot.y, pivot.z);
+		if (node.parent >= 0) {
+			const Vec3f pp = g.node_pivot[(size_t)node.parent];
+			origin += length(pp.x, pp.y, pp.z);
+		}
+		if (node.mesh >= 0 && !g.verts[(size_t)node.mesh].empty())
+			best = std::max(best, origin + g.mesh_radius[(size_t)node.mesh]);
+		int32_t c = node.child;
+		for (int32_t child = 0; child < node.num_children; ++child) {
+			stack.push_back(Item{(size_t)c, origin});
+			c = nodes[(size_t)c].sibling;
+		}
+	}
+	return best;
+}
+
 // Largest distance over the BAF's keys (integer frames; JK extrapolates the entry at or before
 // each frame by its deltas, which are absolute values in the hierarchy's own space).
-double animated_extent(const Baf& b, const ModelOut& g, const Options& opts, uint64_t& work, bool& truncated)
+double animated_extent(const Baf& b, const ModelOut& g, const Options& opts, uint64_t& work, bool& bounded)
 {
+	if (!g.any_vertex)
+		return 0.0;
 	const std::vector<BafNode>& nodes = b.model.nodes;
 	std::vector<Vec3d> rest_p, rest_r, pos, rot;
 	rest_pose(g, rest_p, rest_r);
@@ -2362,17 +2422,17 @@ double animated_extent(const Baf& b, const ModelOut& g, const Options& opts, uin
 	for (const BafKey& k : b.keys)
 	{
 		const uint64_t frames = std::max<uint32_t>(1, k.num_frames);
-		const uint64_t step = frames > kAnimatedRadiusMaxFramesPerKey ? (frames + kAnimatedRadiusMaxFramesPerKey - 1) /
-			kAnimatedRadiusMaxFramesPerKey : 1;
+		uint32_t poses = 0;
 		const size_t nj = std::min(k.joints.size(), nodes.size());
 		std::vector<size_t> cursor(nj, 0);
-		for (uint64_t t = 0; t < frames; t += step)
+		for (uint64_t t = 0; t < frames;)
 		{
-			if (work > kAnimatedRadiusBudget)
+			if (++poses > kAnimatedRadiusMaxPosesPerKey || work > kAnimatedRadiusBudget)
 			{
-				truncated = true;
-				return best;
+				bounded = true;
+				return std::max(best, bounded_animated_extent(b, g));
 			}
+			uint64_t next = frames;
 			work += nodes.size() + 1;
 			pos = rest_p;
 			rot = rest_r;
@@ -2382,10 +2442,17 @@ double animated_extent(const Baf& b, const ModelOut& g, const Options& opts, uin
 				if (es.empty())
 					continue;
 				size_t& e = cursor[j];
-				while (e + 1 < es.size() && (double)es[e + 1].frame <= (double)t)
+				while (e + 1 < es.size() && float_to_int(es[e + 1].frame) <= (int64_t)t)
 					e++;
+				// Between entries without deltas the pose is constant. Jump to the
+				// next entry, using the integer frame numbers written to the KEY.
+				if (e + 1 < es.size())
+					next = std::min(next, (uint64_t)float_to_int(es[e + 1].frame));
 				const BafEntry& en = es[e];
-				const double dt = (double)t - (double)en.frame;
+				if (((en.flags & 1) && (en.dpos.x || en.dpos.y || en.dpos.z)) ||
+					((en.flags & 2) && (en.drot.x || en.drot.y || en.drot.z)))
+					next = t + 1;
+				const double dt = (double)t - float_to_int(en.frame);
 				const Vec3f p = entry_pos_out(en, j == 0, g);
 				const Vec3f dp = scaled(en.dpos, g.scale);
 				pos[j].x = p.x + ((en.flags & 1) ? dp.x * dt : 0.0);
@@ -2401,6 +2468,7 @@ double animated_extent(const Baf& b, const ModelOut& g, const Options& opts, uin
 			extent(nodes, g, world, reached, d, zmin, any, work);
 			if (any && d > best)
 				best = d;
+			t = next;
 		}
 	}
 	return best;
@@ -2500,10 +2568,10 @@ void compute_model(const Baf& b, const Options& opts, const BafExtras& extras, M
 		(opts.radius.mode == RadiusMode::Computed && opts.insert_offset.mode == InsertOffsetMode::Auto && g.reroot);
 	if (computed && animated)
 	{
-		bool truncated = false;
-		const double a = animated_extent(b, g, opts, work, truncated);
-		if (truncated)
-			log::warn("%s: the animated radius covers only part of the keys (work limit)\n", b.file.c_str());
+		bool bounded = false;
+		const double a = animated_extent(b, g, opts, work, bounded);
+		if (bounded)
+			log::warn("%s: using a conservative animated radius (exact pose work limit)\n", b.file.c_str());
 		if (a > extent_for_radius)
 		{
 			log::verbose("%s: animation reaches %f, %.3f x the rest pose\n", b.file.c_str(), a,
