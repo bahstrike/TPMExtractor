@@ -262,6 +262,9 @@ def run(cmd, timeout, watch=None, max_file=MAX_FILE_SYNTHETIC, max_output=None, 
     preexec = None
     if os.name == 'posix' and max_file:
         import resource
+        _, inherited_limit = resource.getrlimit(resource.RLIMIT_FSIZE)
+        if inherited_limit != resource.RLIM_INFINITY:
+            max_file = min(max_file, inherited_limit)
 
         def preexec():
             resource.setrlimit(resource.RLIMIT_FSIZE, (max_file, max_file))
